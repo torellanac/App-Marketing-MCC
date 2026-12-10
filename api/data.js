@@ -3,7 +3,7 @@ const crypto = require('crypto');
 
 const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const COLS = ['items', 'events', 'brand'];
+const COLS = ['items', 'events', 'brand', 'cars', 'reservas'];
 
 async function redis(cmds) {
   const r = await fetch(REDIS_URL + '/pipeline', {
