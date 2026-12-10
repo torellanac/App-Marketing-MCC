@@ -52,6 +52,21 @@ button,input,select,textarea,.card,.grid,.modal{border-radius:2px}
 :root{--s1:65%;--l1:90%;--s2:70%;--l2:25%}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s1:35%;--l1:24%;--s2:80%;--l2:85%}}
 :root[data-theme="dark"]{--s1:35%;--l1:24%;--s2:80%;--l2:85%}
+.tlw{overflow-x:auto;border:1px solid var(--bd);border-radius:2px;background:var(--sf)}
+.tl{min-width:calc(150px + var(--n)*28px)}
+.tr{display:grid;grid-template-columns:150px repeat(var(--n),minmax(28px,1fr));align-items:stretch}
+.tn{grid-column:1;grid-row:1;position:sticky;left:0;z-index:3;background:var(--sf);padding:6px 8px;border-bottom:1px solid var(--bd);border-right:1px solid var(--bd);min-height:40px;display:flex;flex-direction:column;justify-content:center;line-height:1.2}
+.dc{border-left:1px solid var(--bd);border-bottom:1px solid var(--bd);min-height:40px;cursor:pointer;font-size:12px;text-align:center;color:var(--mu)}
+.th .dc{cursor:default;min-height:36px;padding-top:3px;line-height:1.2}
+.dc.we{background:var(--bg)}
+.dc.td{box-shadow:inset 0 0 0 1px var(--ac)}
+.th .dc.td{color:var(--ac);font-weight:700}
+.rb{z-index:2;align-self:center;height:26px;margin:0 2px;padding:0 6px;border:0;border-left:3px solid var(--ac);border-radius:2px;background:var(--ev);color:var(--evt);font-size:12px;line-height:24px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.rb.past{filter:grayscale(1);opacity:.65}
+.clk{cursor:pointer}.clk:hover{background:var(--bg)}
+.lg{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mu)}
+.chip i{width:10px;height:10px;display:inline-block;border-radius:2px}
 .wrap{max-width:1200px}
 .calwrap{display:flex;gap:16px;align-items:flex-start}
 .calmain{flex:1;min-width:0}
@@ -74,7 +89,7 @@ button,input,select,textarea,.card,.grid,.modal{border-radius:2px}
 </style></head>
 <body><div class="wrap">
 <header><div class="brand"><div id="logo"></div><h1>Inventario de eventos</h1></div>
-<div class="tabs"><button id="tC" class="on">Calendario</button><button id="tI">Inventario</button><button id="tO">Salir</button></div></header>
+<div class="tabs"><button id="tR">Reservas de autos</button><button id="tC" class="on">Calendario</button><button id="tI">Inventario</button><button id="tO">Salir</button></div></header>
 <div id="app"><p class="mu">Cargando…</p></div>
 </div>
 <div id="modal"></div><div id="dlg"></div><div id="gate"></div>
@@ -103,12 +118,12 @@ async function call(method,body,qs){
   if(!r.ok){const e=new Error('http '+r.status);e.status=r.status;throw e}
   return r.json()}
 function makeDb(){
-  const subs=[];let state={items:{},events:{},brand:{}},v=-1,started=false,got=false,busy=false,wseq=0;
+  const subs=[];let state={items:{},events:{},brand:{},cars:{},reservas:{}},v=-1,started=false,got=false,busy=false,wseq=0;
   const snap=c=>({docs:Object.entries(state[c]||{}).map(([id,d])=>({id,data:()=>d}))});
   const notify=c=>subs.forEach(s=>{if(!c||s.c===c)s.cb(snap(s.c))});
   async function pull(){
     if(busy)return;busy=true;const seq=wseq;
-    try{const j=await call('GET',null,'?v='+v);if(seq===wseq&&!j.same){state=j.state;v=j.v;got=true;notify()}}
+    try{const j=await call('GET',null,'?v='+v);if(seq===wseq&&!j.same){state=j.state;for(const k of ['items','events','brand','cars','reservas'])state[k]=state[k]||{};v=j.v;got=true;notify()}}
     catch(e){if(!got)subs.forEach(s=>s.er&&s.er(e))}
     busy=false}
   function start(){if(started)return;started=true;pull();setInterval(()=>{if(!document.hidden)pull()},4000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()})}
@@ -129,24 +144,198 @@ async function init(){
   db.collection('items').onSnapshot(s=>{items=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.name.localeCompare(b.name));loaded.i=true;render()},err);
   db.collection('brand').onSnapshot(s=>{const d=s.docs.find(x=>x.id==='logo');logo=d?d.data().src:'';drawLogo()},()=>{});
   db.collection('events').onSnapshot(s=>{events=s.docs.map(d=>({id:d.id,...d.data()}));loaded.e=true;render()},err);
+  db.collection('cars').onSnapshot(s=>{cars=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>carShort(a).localeCompare(carShort(b)));render()},()=>{});
+  db.collection('reservas').onSnapshot(s=>{resv=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
 }
 function render(){
   if(!loaded.i||!loaded.e)return;
-  $('#tC').className=view==='cal'?'on':'';$('#tI').className=view==='inv'?'on':'';
-  view==='cal'?renderCal():renderInv();
+  $('#tR').className=view==='res'?'on':'';$('#tC').className=view==='cal'?'on':'';$('#tI').className=view==='inv'?'on':'';
+  view==='res'?renderRes():view==='cal'?renderCal():renderInv();
 }
 $('#tC').onclick=async()=>{
   if(view==='inv'&&invEdit){
     if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
     await new Promise(r=>setTimeout(r,60));
     if($('#dlg').innerHTML)return;
-    const nn=$('#nn'),n=nn?nn.value.trim():'',t=nn?parseInt($('#nt').value,10):NaN,pend=n&&t>=0;
-    if(!(await ask('Vas a salir del modo edición. Los cambios se guardarán automáticamente.'+(pend?'\nEl producto "'+n+'" que estabas agregando también se guardará.':''),'Guardar y salir')))return;
+    const nn=$('#nn'),n=nn?nn.value.trim():'',t=nn?parseInt($('#nt').value,10):NaN,pend=n&&t>=0,cmod=$('#ccm')?$('#ccm').value.trim():'';
+    if(!(await ask('Vas a salir del modo edición. Los cambios se guardarán automáticamente.'+(pend?'\nEl producto "'+n+'" que estabas agregando también se guardará.':'')+(cmod?'\nEl auto "'+cmod+'" que estabas agregando también se guardará.':''),'Guardar y salir')))return;
     if(pend){try{const mn=parseInt($('#nm').value,10);await db.collection('items').add({name:n,total:t,kind:$('#nk').value==='merch'?'merch':'item',...(mn>=0?{min:mn}:{})})}catch(e){alert('No se pudo guardar "'+n+'". Revisa e intenta de nuevo.');return}}
+    if(cmod){try{await db.collection('cars').add({model:cmod,color:$('#ccc').value.trim(),plate:$('#ccp').value.trim()})}catch(e){alert('No se pudo guardar el auto "'+cmod+'". Revisa e intenta de nuevo.');return}}
     invEdit=false;
   }
-  view='cal';render()};$('#tI').onclick=()=>{view='inv';render()};
+  view='cal';render()};$('#tI').onclick=()=>{view='inv';render()};$('#tR').onclick=()=>{view='res';render()};
 
+let cars=[],resv=[],resMode='cal',rm=new Date();rm.setDate(1);
+const WD=['D','L','M','M','J','V','S'];
+const carShort=c=>(c.model||c.name||'')+(c.color?' '+c.color:'');
+const carLabel=c=>carShort(c)+(c.plate?' · '+c.plate:'');
+const carHue=id=>{const i=cars.findIndex(c=>c.id===id);return HUES[(i<0?0:i)%HUES.length]};
+function photoFrom(f,ok,bad){const r=new FileReader();r.onerror=()=>bad('No se pudo leer esa imagen.');r.onload=()=>{const im=new Image();im.onerror=()=>bad('No se pudo leer esa imagen.');im.onload=()=>{if(!im.width||!im.height)return bad('No se pudo leer esa imagen.');const k=Math.min(1,360/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);let s=c.toDataURL('image/jpeg',.8);if(s.length>150000)s=c.toDataURL('image/jpeg',.55);if(s.length>150000)return bad('La foto es muy pesada. Prueba con otra.');ok(s)};im.src=r.result};r.readAsDataURL(f)}
+let resDay='';
+function availHtml(today){
+  if(!resDay)resDay=today;
+  const free=cars.filter(c=>!resv.some(r=>r.car===c.id&&r.start<=resDay&&r.end>=resDay));
+  const busy=cars.filter(c=>!free.includes(c));
+  return '<aside class="next"><h3>Autos disponibles</h3><input type="date" id="avd" value="'+esc(resDay)+'"><div class="mu" style="margin:6px 0 8px">'+(resDay===today?'Hoy · ':'')+free.length+' de '+cars.length+' disponibles</div>'
+   +(free.length?free.map(c=>'<button class="nx" data-av="'+esc(c.id)+'" style="--h:'+carHue(c.id)+'"><span class="nn">'+esc(carShort(c))+'</span><span class="nd">'+esc(c.plate||'')+'</span></button>').join(''):'<p class="mu" style="margin:0">Ningún auto libre este día.</p>')
+   +(busy.length?'<h3 style="margin-top:12px">Reservados</h3>'+busy.map(c=>{const r=resv.find(x=>x.car===c.id&&x.start<=resDay&&x.end>=resDay);return '<div class="mu" style="margin-bottom:4px">'+esc(carShort(c))+(r&&r.who?' · '+esc(r.who):'')+'</div>'}).join(''):'')+'</aside>'
+}
+function resCalHtml(y,m,today){
+  const first=new Date(y,m,1),start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
+  let h='<div class="grid">';
+  ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].forEach(d=>h+='<div class="dh">'+d+'</div>');
+  for(let w=0;w<6;w++){
+    const ws=new Date(start);ws.setDate(start.getDate()+w*7);const we=new Date(ws);we.setDate(ws.getDate()+6);
+    const a=iso(ws),b=iso(we);
+    const rs=resv.filter(r=>r.start<=b&&r.end>=a&&cars.some(c=>c.id===r.car)).sort((x,y2)=>x.start.localeCompare(y2.start)||y2.end.localeCompare(x.end)||x.id.localeCompare(y2.id));
+    const lanes=[];let bars='';
+    for(const r of rs){
+      const s=r.start<a?a:r.start,f=r.end>b?b:r.end;
+      const c1=Math.round((new Date(s+'T00:00')-new Date(a+'T00:00'))/864e5),c2=Math.round((new Date(f+'T00:00')-new Date(a+'T00:00'))/864e5);
+      let l=lanes.findIndex(x=>x<c1);if(l<0){l=lanes.length;lanes.push(0)}lanes[l]=c2;
+      const c=cars.find(x=>x.id===r.car);
+      bars+='<button class="ev'+(r.end<today?' past':'')+'" data-r="'+esc(r.id)+'" style="--h:'+carHue(r.car)+';grid-column:'+(c1+1)+'/'+(c2+2)+';grid-row:'+(l+1)+'">'+esc(carShort(c)+(r.who?' · '+r.who:''))+'</button>';
+    }
+    let cells='';
+    for(let i=0;i<7;i++){const d=new Date(ws);d.setDate(ws.getDate()+i);const k=iso(d);cells+='<div class="day'+(d.getMonth()!==m?' out':'')+(k===today?' today':'')+'" data-rd="'+k+'"><span class="n">'+d.getDate()+'</span></div>'}
+    h+='<div class="wk" style="--l:'+lanes.length+'"><div class="wd">'+cells+'</div><div class="lay">'+bars+'</div></div>';
+  }
+  return h+'</div>';
+}
+function resTlHtml(y,m,today){
+  const N=new Date(y,m+1,0).getDate(),ms=iso(new Date(y,m,1)),me=iso(new Date(y,m,N));
+  let t='<div class="tlw"><div class="tl" style="--n:'+N+'"><div class="tr th"><div class="tn"></div>';
+  for(let d=1;d<=N;d++){const dt=new Date(y,m,d),k=iso(dt);t+='<div class="dc'+([0,6].includes(dt.getDay())?' we':'')+(k===today?' td':'')+'" style="grid-column:'+(d+1)+';grid-row:1"><div>'+WD[dt.getDay()]+'</div>'+d+'</div>'}
+  t+='</div>';
+  for(const c of cars){
+    t+='<div class="tr"><div class="tn"><b>'+esc(c.model||c.name||'')+(c.color?' '+esc(c.color):'')+'</b>'+(c.plate?'<div class="mu">'+esc(c.plate)+'</div>':'')+'</div>';
+    for(let d=1;d<=N;d++){const dt=new Date(y,m,d),k=iso(dt);t+='<div class="dc'+([0,6].includes(dt.getDay())?' we':'')+(k===today?' td':'')+'" data-c="'+esc(c.id)+'" data-d="'+k+'" style="grid-column:'+(d+1)+';grid-row:1"></div>'}
+    for(const r of resv.filter(x=>x.car===c.id&&x.start<=me&&x.end>=ms)){
+      const s=r.start<ms?ms:r.start,e=r.end>me?me:r.end,ev=events.find(x=>x.id===r.ev);
+      t+='<button class="rb'+(r.end<today?' past':'')+'" data-r="'+esc(r.id)+'" style="grid-column:'+(+s.slice(8)+1)+'/'+(+e.slice(8)+2)+';grid-row:1">'+esc((r.who||'')+(ev?' · '+ev.name:''))+'</button>';
+    }
+    t+='</div>';
+  }
+  return t+'</div></div>';
+}
+function renderRes(){
+  const y=rm.getFullYear(),m=rm.getMonth(),today=iso(new Date());
+  let h='<div class="bar"><button id="rp">‹</button><h2>'+esc(rm.toLocaleDateString('es',{month:'long',year:'numeric'}))+'</h2><button id="rn">›</button><button class="p" id="rnew">+ Reserva</button></div>';
+  if(!cars.length){
+    h+='<div class="card">Aún no hay autos. Agrégalos en <b>Inventario</b> (botón Editar, sección <b>Autos</b>) con su modelo, color y patente, y luego vuelve aquí a reservarlos.</div>';
+    $('#app').innerHTML=h;
+  }else{
+    h+='<div class="bar" style="margin-bottom:8px"><button id="m1" class="'+(resMode==='cal'?'on':'')+'">Calendario</button><button id="m2" class="'+(resMode==='car'?'on':'')+'">Por auto</button></div>';
+    if(resMode==='cal'){
+      h+='<div class="lg">'+cars.map(c=>'<span class="chip"><i style="background:hsl('+carHue(c.id)+' 65% 45%)"></i>'+esc(carShort(c))+'</span>').join('')+'</div>'+resCalHtml(y,m,today);
+    }else h+=resTlHtml(y,m,today);
+    const up=resv.filter(r=>r.end>=today&&cars.some(c=>c.id===r.car)).sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end)).slice(0,10);
+    h+='<div class="card" style="margin-top:12px"><b>Próximas reservas</b>'+(up.length?'<table style="margin-top:6px"><tr><th>Auto</th><th>Fechas</th><th>Responsable</th><th>Evento</th></tr>'+up.map(r=>{const c=cars.find(x=>x.id===r.car),ev=events.find(x=>x.id===r.ev);return '<tr class="clk" data-r="'+esc(r.id)+'"><td>'+esc(carLabel(c))+'</td><td style="white-space:nowrap">'+esc(fr(r))+'</td><td>'+esc(r.who||'')+'</td><td>'+esc(ev?ev.name:'')+'</td></tr>'}).join('')+'</table>':'<p class="mu" style="margin:6px 0 0">No hay reservas próximas.</p>')+'</div>';
+    $('#app').innerHTML='<div class="calwrap">'+availHtml(today)+'<div class="calmain">'+h+'</div></div>';
+    $('#avd').onchange=e=>{resDay=e.target.value||today;render()};
+    document.querySelectorAll('[data-av]').forEach(el=>el.onclick=()=>openRes(null,{car:el.dataset.av,date:resDay}));
+    $('#m1').onclick=()=>{resMode='cal';render()};$('#m2').onclick=()=>{resMode='car';render()};
+    document.querySelectorAll('.day[data-rd]').forEach(el=>el.onclick=()=>openRes(null,{date:el.dataset.rd}));
+    document.querySelectorAll('.dc[data-c]').forEach(el=>el.onclick=()=>openRes(null,{car:el.dataset.c,date:el.dataset.d}));
+    document.querySelectorAll('[data-r]').forEach(el=>el.onclick=()=>openRes(el.dataset.r));
+  }
+  $('#rp').onclick=()=>{rm.setMonth(m-1);render()};$('#rn').onclick=()=>{rm.setMonth(m+1);render()};
+  $('#rnew').onclick=()=>{if(!cars.length)return alert('Primero agrega al menos un auto en Inventario.');openRes(null,{date:today})};
+}
+function openRes(id,pre){
+  const r=id?resv.find(x=>x.id===id):null;
+  const td=iso(new Date());
+  const st={car:r?r.car:((pre&&pre.car)||''),ev:r?(r.ev||''):'',start:r?r.start:((pre&&pre.date)||td),end:r?r.end:((pre&&pre.date)||td),who:r?(r.who||''):'',notes:r?(r.notes||''):''};
+  let editing=!r;
+  const cname=cid=>{const c=cars.find(x=>x.id===cid);return c?carLabel(c):'(auto eliminado)'};
+  const conflict=()=>(st.car&&st.start&&st.end&&st.end>=st.start)?resv.find(x=>x.id!==id&&x.car===st.car&&x.start<=st.end&&x.end>=st.start):null;
+  const cmsg=()=>{const x=conflict();return x?'⚠ Ese auto ya está reservado del '+fd(x.start)+' al '+fd(x.end)+(x.who?' por '+x.who:'')+'.':''};
+  const draw=()=>{
+    if(!editing){
+      const ev=events.find(x=>x.id===r.ev);
+      $('#modal').innerHTML='<div class="ov"><div class="modal"><h3 style="margin:0 0 4px">'+esc(cname(r.car))+'</h3><div class="mu">'+esc(fr(r))+'</div>'
+       +'<table style="margin-top:8px"><tr><td class="mu">Responsable</td><td>'+esc(r.who||'—')+'</td></tr><tr><td class="mu">Evento</td><td>'+esc(ev?ev.name:'—')+'</td></tr><tr><td class="mu">Notas</td><td style="white-space:pre-line">'+esc(r.notes||'—')+'</td></tr></table>'
+       +'<div class="row" style="margin-top:12px"><button class="p" id="ed">Editar</button><button id="cn">Cerrar</button></div></div></div>';
+      $('#cn').onclick=()=>$('#modal').innerHTML='';
+      $('#ed').onclick=()=>{editing=true;draw()};
+      return;
+    }
+    const evs=events.filter(e=>e.end>=td||e.id===st.ev).sort((a,b)=>a.start.localeCompare(b.start));
+    $('#modal').innerHTML='<div class="ov"><div class="modal"><h3 style="margin:0 0 4px">'+(r?'Editar reserva':'Nueva reserva')+'</h3>'
+     +'<label>Auto (modelo · color · patente)</label><select id="rcar"><option value="">Elige un auto</option>'+cars.map(c=>'<option value="'+esc(c.id)+'"'+(c.id===st.car?' selected':'')+'>'+esc(carLabel(c))+'</option>').join('')+'</select>'
+     +'<label>Evento (opcional: completa las fechas)</label><select id="rev"><option value="">Sin evento</option>'+evs.map(e=>'<option value="'+esc(e.id)+'"'+(e.id===st.ev?' selected':'')+'>'+esc(e.name+' · '+fr(e))+'</option>').join('')+'</select>'
+     +'<div class="row"><div><label>Inicio</label><input id="rs" type="date" value="'+esc(st.start)+'"></div><div><label>Fin</label><input id="re" type="date" value="'+esc(st.end)+'"></div></div>'
+     +'<div class="err" id="rc">'+esc(cmsg())+'</div>'
+     +'<label>Responsable</label><input id="rw" placeholder="Quién usa el auto" value="'+esc(st.who)+'">'
+     +'<label>Notas (opcional)</label><textarea id="rt" rows="2">'+esc(st.notes)+'</textarea>'
+     +'<div class="err" id="er"></div><div class="row" style="margin-top:12px"><button class="p" id="sv">Guardar</button><button id="cn">Cancelar</button>'+(r?'<button class="d" id="dl">Eliminar</button>':'')+'</div></div></div>';
+    const upd=()=>{$('#rc').textContent=cmsg()};
+    $('#rcar').onchange=e=>{st.car=e.target.value;upd()};
+    $('#rev').onchange=e=>{st.ev=e.target.value;const ev=events.find(x=>x.id===st.ev);if(ev){st.start=ev.start;st.end=ev.end;$('#rs').value=st.start;$('#re').value=st.end}upd()};
+    $('#rs').onchange=e=>{st.start=e.target.value;if(!st.end||st.end<st.start){st.end=st.start;$('#re').value=st.end}upd()};
+    $('#re').onchange=e=>{st.end=e.target.value;upd()};
+    $('#rw').oninput=e=>{st.who=e.target.value};$('#rt').oninput=e=>{st.notes=e.target.value};
+    $('#cn').onclick=()=>{if(r){st.car=r.car;st.ev=r.ev||'';st.start=r.start;st.end=r.end;st.who=r.who||'';st.notes=r.notes||'';editing=false;draw()}else $('#modal').innerHTML=''};
+    if(r)$('#dl').onclick=async()=>{if(!(await ask('¿Eliminar esta reserva?','Eliminar')))return;try{await db.doc('reservas/'+id).delete();$('#modal').innerHTML=''}catch(e){$('#er').textContent='No se pudo eliminar.'}};
+    $('#sv').onclick=async()=>{
+      if(!st.car)return $('#er').textContent='Elige un auto.';
+      if(!st.start||!st.end||st.end<st.start)return $('#er').textContent='Revisa las fechas: el fin no puede ser antes del inicio.';
+      const who=st.who.trim();if(!who)return $('#er').textContent='Escribe quién es el responsable.';
+      const cx=cmsg();if(cx)return $('#er').textContent=cx.replace('⚠ ','No se puede guardar. ');
+      try{await db.doc('reservas/'+(id||db.collection('reservas').doc().id)).set({car:st.car,ev:st.ev,start:st.start,end:st.end,who,notes:st.notes.trim()});$('#modal').innerHTML=''}
+      catch(e){$('#er').textContent='No se pudo guardar. Intenta de nuevo.'}
+    };
+  };
+  draw();
+}
+function carsInvHtml(){
+  if(!cars.length&&!invEdit)return '';
+  const td=iso(new Date());
+  let h='<div class="card"><b>Autos</b>';
+  if(invEdit)h+='<div class="row" style="margin-top:8px"><input id="ccm" placeholder="Modelo (ej. Outlander)"><input id="ccc" placeholder="Color"><input id="ccp" class="sm" placeholder="Patente"><button class="p btn" id="cca">Agregar</button></div>';
+  if(!cars.length)h+='<p class="mu" style="margin:8px 0 0">Aún no hay autos. Agrega el primero con su modelo, color y patente.</p>';
+  else h+='<table style="margin-top:8px"><tr><th>Modelo</th><th>Color</th><th>Patente</th><th>Hoy</th><th></th></tr>'+cars.map(c=>{
+    const now=resv.find(r=>r.car===c.id&&r.start<=td&&r.end>=td);
+    const st=now?'Reservado hasta '+fd(now.end)+(now.who?' · '+now.who:''):'Disponible';
+    return '<tr'+(invEdit?'':' data-car="'+esc(c.id)+'" style="cursor:pointer"')+'><td>'+(invEdit?'<input value="'+esc(c.model||c.name||'')+'" data-cm="'+esc(c.id)+'">':esc(c.model||c.name||''))+'</td><td>'+(invEdit?'<input value="'+esc(c.color||'')+'" data-cc="'+esc(c.id)+'" style="width:100px">':esc(c.color||''))+'</td><td>'+(invEdit?'<input value="'+esc(c.plate||'')+'" data-cp="'+esc(c.id)+'" style="width:100px">':esc(c.plate||''))+'</td><td class="mu">'+esc(st)+'</td><td>'+(invEdit?'<button class="d" data-cx="'+esc(c.id)+'">Eliminar</button>':'')+'</td></tr>';
+  }).join('')+'</table>';
+  return h+'</div>';
+}
+function bindCarsInv(){
+  const today=iso(new Date());
+  if(invEdit){
+    $('#cca').onclick=async()=>{const mo=$('#ccm').value.trim();if(!mo)return alert('Escribe el modelo del auto.');try{await db.collection('cars').add({model:mo,color:$('#ccc').value.trim(),plate:$('#ccp').value.trim()})}catch(e){alert('No se pudo guardar.')}};
+    document.querySelectorAll('[data-cm]').forEach(el=>el.onchange=async()=>{const v=el.value.trim();if(!v)return render();try{await db.doc('cars/'+el.dataset.cm).update({model:v})}catch(e){alert('No se pudo guardar.')}});
+    document.querySelectorAll('[data-cc]').forEach(el=>el.onchange=async()=>{try{await db.doc('cars/'+el.dataset.cc).update({color:el.value.trim()})}catch(e){alert('No se pudo guardar.')}});
+    document.querySelectorAll('[data-cp]').forEach(el=>el.onchange=async()=>{try{await db.doc('cars/'+el.dataset.cp).update({plate:el.value.trim()})}catch(e){alert('No se pudo guardar.')}});
+    document.querySelectorAll('[data-cx]').forEach(el=>el.onclick=async()=>{
+      const c=cars.find(x=>x.id===el.dataset.cx);if(!c)return;
+      const fut=resv.filter(r=>r.car===c.id&&r.end>=today).sort((a,b)=>a.start.localeCompare(b.start));
+      if(fut.length)return ask('No se puede eliminar "'+carLabel(c)+'" porque tiene reservas que aún no terminan: '+fut.map(r=>fd(r.start)+(r.start===r.end?'':' – '+fd(r.end))).join(', ')+'.\nPodrás eliminarlo cuando termine la última reserva.','Entendido',1);
+      if(!(await ask('¿Eliminar "'+carLabel(c)+'" del inventario? También se borra su historial de reservas.','Eliminar')))return;
+      try{for(const r of resv.filter(r=>r.car===c.id))await db.doc('reservas/'+r.id).delete();await db.doc('cars/'+c.id).delete()}catch(e){alert('No se pudo eliminar.')}
+    });
+  }else document.querySelectorAll('[data-car]').forEach(el=>el.onclick=()=>openCar(el.dataset.car));
+}
+function openCar(id,ed){
+  const c=cars.find(x=>x.id===id);if(!c)return;
+  const td=iso(new Date());
+  const hist=resv.filter(r=>r.car===id).sort((a,b)=>b.start.localeCompare(a.start));
+  const now=hist.find(r=>r.start<=td&&r.end>=td);
+  const rows=hist.map(r=>{const ev=events.find(e=>e.id===r.ev);return '<tr><td>'+esc(r.who||'')+(ev?'<div class="mu">'+esc(ev.name)+'</div>':'')+'</td><td>'+esc(fr(r))+'</td></tr>'}).join('');
+  $('#modal').innerHTML='<div class="ov"><div class="modal"><h3 style="margin:0 0 4px">'+esc(carShort(c))+'</h3>'
+   +'<div class="mu">'+(c.plate?'Patente '+esc(c.plate)+' · ':'')+(now?'Reservado hasta '+esc(fd(now.end))+(now.who?' · '+esc(now.who):''):'Disponible hoy')+'</div>'
+   +'<div id="ph" style="margin:10px 0"></div>'
+   +(ed?'<div class="row"><input type="file" id="pf" accept="image/*">'+(c.photo?'<button class="btn d" id="px">Quitar foto</button>':'')+'</div>':'')
+   +'<label>Historial de reservas</label>'+(rows?'<table><tr><th>Responsable / evento</th><th>Fechas</th></tr>'+rows+'</table>':'<p class="mu">Todavía no tiene reservas.</p>')
+   +'<div class="err" id="er"></div><div class="row" style="margin-top:12px">'+(ed?'<button class="p" id="cn">Listo</button>':'<button class="p" id="ed">Editar</button><button id="cn">Cerrar</button>')+'</div></div></div>';
+  if(c.photo){const im=new Image();im.alt=carShort(c);im.src=c.photo;im.style.cssText='max-width:100%;max-height:260px;display:block;border:1px solid var(--bd)';$('#ph').appendChild(im)}
+  else $('#ph').innerHTML='<div class="mu">Sin foto. Presiona Editar para subir una.</div>';
+  $('#cn').onclick=()=>{if(ed)openCar(id);else $('#modal').innerHTML=''};
+  if(!ed)$('#ed').onclick=()=>openCar(id,true);
+  if(ed&&c.photo)$('#px').onclick=async()=>{try{await db.doc('cars/'+id).update({photo:''});c.photo='';openCar(id)}catch(e){$('#er').textContent='No se pudo quitar la foto.'}};
+  if(ed)$('#pf').onchange=e=>{const f=e.target.files[0];if(!f)return;photoFrom(f,async src=>{try{await db.doc('cars/'+id).update({photo:src});c.photo=src;openCar(id)}catch(x){$('#er').textContent='No se pudo guardar la foto.'}},msg=>{$('#er').textContent=msg})};
+}
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 function fd(k){const p=k.split('-');return (+p[2])+' '+MES[(+p[1])-1]}
 function fr(e){return e.start===e.end?fd(e.start):fd(e.start)+' – '+fd(e.end)}
@@ -199,7 +388,9 @@ function renderInv(){
     const t=iso(new Date());
     h+='<div class="card"><table><tr><th>Producto</th><th>Total</th><th>Mínimo</th><th>Uso</th><th></th></tr>'+items.map(i=>'<tr'+(low(i)?' class="low"':'')+(!invEdit?' data-m="'+esc(i.id)+'" style="cursor:pointer"':'')+'><td>'+(invEdit?'<input value="'+esc(i.name)+'" data-n="'+esc(i.id)+'">':(i.fav?'★ ':'')+esc(i.name))+'</td><td>'+(invEdit?'<input type="number" min="0" value="'+i.total+'" data-t="'+esc(i.id)+'" style="width:80px">':i.total)+'</td><td>'+(i.kind==='merch'?(invEdit?'<input type="number" min="0" value="'+minOf(i)+'" data-min="'+esc(i.id)+'" style="width:80px">':minOf(i)):'')+'</td><td>'+(i.kind==='merch'?'Merch · usadas '+(i.total-avail(i,t,t,null))+', quedan '+avail(i,t,t,null)+(low(i)?' ⚠ Reponer':''):usedOn(i.id,t,null))+'</td><td style="white-space:nowrap">'+(invEdit?(i.kind==='merch'?'<button data-f="'+esc(i.id)+'" title="Favorito">'+(i.fav?'★':'☆')+'</button> ':'')+'<button class="d" data-x="'+esc(i.id)+'">Eliminar</button>':'')+'</td></tr>').join('')+'</table></div>';
   }
+  h+=carsInvHtml();
   $('#app').innerHTML=h;
+  bindCarsInv();
   $('#ie').onclick=()=>{invEdit=!invEdit;render()};
   document.querySelectorAll('[data-min]').forEach(el=>el.onchange=async()=>{const v=parseInt(el.value,10);if(!(v>=0))return render();try{await db.doc('items/'+el.dataset.min).update({min:v})}catch(e){alert('No se pudo guardar.')}});
   document.querySelectorAll('[data-m]').forEach(el=>el.onclick=()=>openMerch(el.dataset.m));
