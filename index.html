@@ -171,14 +171,21 @@ const carShort=c=>(c.model||c.name||'')+(c.color?' '+c.color:'');
 const carLabel=c=>carShort(c)+(c.plate?' · '+c.plate:'');
 const carHue=id=>{const i=cars.findIndex(c=>c.id===id);return HUES[(i<0?0:i)%HUES.length]};
 function photoFrom(f,ok,bad){const r=new FileReader();r.onerror=()=>bad('No se pudo leer esa imagen.');r.onload=()=>{const im=new Image();im.onerror=()=>bad('No se pudo leer esa imagen.');im.onload=()=>{if(!im.width||!im.height)return bad('No se pudo leer esa imagen.');const k=Math.min(1,360/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);let s=c.toDataURL('image/jpeg',.8);if(s.length>150000)s=c.toDataURL('image/jpeg',.55);if(s.length>150000)return bad('La foto es muy pesada. Prueba con otra.');ok(s)};im.src=r.result};r.readAsDataURL(f)}
-let resDay='';
+let resDay='',resDay2='',resRange=false;
 function availHtml(today){
   if(!resDay)resDay=today;
-  const free=cars.filter(c=>!resv.some(r=>r.car===c.id&&r.start<=resDay&&r.end>=resDay));
+  if(!resRange||!resDay2||resDay2<resDay)resDay2=resDay;
+  const ov=(r)=>r.start<=resDay2&&r.end>=resDay;
+  const free=cars.filter(c=>!resv.some(r=>r.car===c.id&&ov(r)));
   const busy=cars.filter(c=>!free.includes(c));
-  return '<aside class="next"><h3>Autos disponibles</h3><input type="date" id="avd" value="'+esc(resDay)+'"><div class="mu" style="margin:6px 0 8px">'+(resDay===today?'Hoy · ':'')+free.length+' de '+cars.length+' disponibles</div>'
-   +(free.length?free.map(c=>'<button class="nx" data-av="'+esc(c.id)+'" style="--h:'+carHue(c.id)+'"><span class="nn">'+esc(carShort(c))+'</span><span class="nd">'+esc(c.plate||'')+'</span></button>').join(''):'<p class="mu" style="margin:0">Ningún auto libre este día.</p>')
-   +(busy.length?'<h3 style="margin-top:12px">Reservados</h3>'+busy.map(c=>{const r=resv.find(x=>x.car===c.id&&x.start<=resDay&&x.end>=resDay);return '<div class="mu" style="margin-bottom:4px">'+esc(carShort(c))+(r&&r.who?' · '+esc(r.who):'')+'</div>'}).join(''):'')+'</aside>'
+  const one=resDay===resDay2;
+  return '<aside class="next"><h3>Autos disponibles</h3>'
+   +(resRange?'<label style="margin-top:0">Desde</label>':'')
+   +'<div class="row" style="margin-bottom:0"><input type="date" id="avd" value="'+esc(resDay)+'"><label style="display:flex;align-items:center;gap:4px;margin:0;flex:0 0 auto;white-space:nowrap;color:var(--tx)"><input type="checkbox" id="avr" style="width:auto"'+(resRange?' checked':'')+'> Rango</label></div>'
+   +(resRange?'<label>Hasta</label><input type="date" id="avd2" value="'+esc(resDay2)+'">':'')
+   +'<div class="mu" style="margin:8px 0">'+(one&&resDay===today?'Hoy · ':'')+free.length+' de '+cars.length+(one?' disponibles':' libres todo el período')+'</div>'
+   +(free.length?free.map(c=>'<button class="nx" data-av="'+esc(c.id)+'" style="--h:'+carHue(c.id)+'"><span class="nn">'+esc(carShort(c))+'</span><span class="nd">'+esc(c.plate||'')+'</span></button>').join(''):'<p class="mu" style="margin:0">Ningún auto libre '+(one?'este día':'en todo ese período')+'.</p>')
+   +(busy.length?'<h3 style="margin-top:12px">Reservados</h3>'+busy.map(c=>{const rs=resv.filter(r=>r.car===c.id&&ov(r)).sort((x,y)=>x.start.localeCompare(y.start));return '<div class="mu" style="margin-bottom:4px">'+esc(carShort(c))+rs.map(r=>' · '+esc(r.who||'')+(one?'':' ('+esc(fr(r))+')')).join('')+'</div>'}).join(''):'')+'</aside>'
 }
 function resCalHtml(y,m,today){
   const first=new Date(y,m,1),start=new Date(first);start.setDate(1-((first.getDay()+6)%7));
@@ -232,8 +239,10 @@ function renderRes(){
     const up=resv.filter(r=>r.end>=today&&cars.some(c=>c.id===r.car)).sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end)).slice(0,10);
     h+='<div class="card" style="margin-top:12px"><b>Próximas reservas</b>'+(up.length?'<table style="margin-top:6px"><tr><th>Auto</th><th>Fechas</th><th>Responsable</th><th>Evento</th></tr>'+up.map(r=>{const c=cars.find(x=>x.id===r.car),ev=events.find(x=>x.id===r.ev);return '<tr class="clk" data-r="'+esc(r.id)+'"><td>'+esc(carLabel(c))+'</td><td style="white-space:nowrap">'+esc(fr(r))+'</td><td>'+esc(r.who||'')+'</td><td>'+esc(ev?ev.name:'')+'</td></tr>'}).join('')+'</table>':'<p class="mu" style="margin:6px 0 0">No hay reservas próximas.</p>')+'</div>';
     $('#app').innerHTML='<div class="calwrap">'+availHtml(today)+'<div class="calmain">'+h+'</div></div>';
-    $('#avd').onchange=e=>{resDay=e.target.value||today;render()};
-    document.querySelectorAll('[data-av]').forEach(el=>el.onclick=()=>openRes(null,{car:el.dataset.av,date:resDay}));
+    $('#avd').onchange=e=>{resDay=e.target.value||today;if(resDay2<resDay)resDay2=resDay;render()};
+    $('#avr').onchange=e=>{resRange=e.target.checked;if(!resRange)resDay2=resDay;render()};
+    if($('#avd2'))$('#avd2').onchange=e=>{resDay2=e.target.value||resDay;if(resDay2<resDay)resDay2=resDay;render()};
+    document.querySelectorAll('[data-av]').forEach(el=>el.onclick=()=>openRes(null,{car:el.dataset.av,date:resDay,end:resDay2}));
     $('#m1').onclick=()=>{resMode='cal';render()};$('#m2').onclick=()=>{resMode='car';render()};
     document.querySelectorAll('.day[data-rd]').forEach(el=>el.onclick=()=>openRes(null,{date:el.dataset.rd}));
     document.querySelectorAll('.dc[data-c]').forEach(el=>el.onclick=()=>openRes(null,{car:el.dataset.c,date:el.dataset.d}));
@@ -245,7 +254,7 @@ function renderRes(){
 function openRes(id,pre){
   const r=id?resv.find(x=>x.id===id):null;
   const td=iso(new Date());
-  const st={car:r?r.car:((pre&&pre.car)||''),ev:r?(r.ev||''):'',start:r?r.start:((pre&&pre.date)||td),end:r?r.end:((pre&&pre.date)||td),who:r?(r.who||''):'',notes:r?(r.notes||''):''};
+  const st={car:r?r.car:((pre&&pre.car)||''),ev:r?(r.ev||''):'',start:r?r.start:((pre&&pre.date)||td),end:r?r.end:((pre&&(pre.end||pre.date))||td),who:r?(r.who||''):'',notes:r?(r.notes||''):''};
   let editing=!r;
   const cname=cid=>{const c=cars.find(x=>x.id===cid);return c?carLabel(c):'(auto eliminado)'};
   const conflict=()=>(st.car&&st.start&&st.end&&st.end>=st.start)?resv.find(x=>x.id!==id&&x.car===st.car&&x.start<=st.end&&x.end>=st.start):null;
