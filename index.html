@@ -2,6 +2,7 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Inventario de eventos</title>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>
 :root{--bg:#fafaf7;--sf:#fff;--tx:#1d1d1b;--mu:#6b6b66;--bd:#e3e2dc;--ac:#2f5d50;--on:#fff;--bad:#b3261e;--ev:#dcebe5;--evt:#1f4a3d;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161715;--sf:#202220;--tx:#ecece8;--mu:#a0a09a;--bd:#34362f;--ac:#6fb59f;--on:#10201b;--bad:#f2867f;--ev:#25423a;--evt:#bfe3d6;color-scheme:dark}}
@@ -51,6 +52,16 @@ button,input,select,textarea,.card,.grid,.modal{border-radius:2px}
 :root{--s1:65%;--l1:90%;--s2:70%;--l2:25%}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s1:35%;--l1:24%;--s2:80%;--l2:85%}}
 :root[data-theme="dark"]{--s1:35%;--l1:24%;--s2:80%;--l2:85%}
+.wrap{max-width:1200px}
+.calwrap{display:flex;gap:16px;align-items:flex-start}
+.calmain{flex:1;min-width:0}
+.next{flex:0 0 230px;background:var(--sf);border:1px solid var(--bd);border-radius:2px;padding:10px}
+.next h3{margin:0 0 8px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--mu)}
+.nx{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;text-align:left;border:0;border-left:3px solid hsl(var(--h,355) 65% 45%);border-radius:0;background:transparent;padding:6px 8px;margin-bottom:4px}
+.nx:hover{background:var(--bg)}
+.nx .nn{flex:1;min-width:0;overflow-wrap:anywhere}
+.nx .nd{white-space:nowrap;color:var(--mu);font-size:12px}
+@media(max-width:800px){.calwrap{flex-direction:column}.next{flex:none;width:100%}.calmain{width:100%}}
 .lay .ev.past{background:hsl(0 0% 90%);color:hsl(0 0% 40%);border-left-color:hsl(0 0% 65%)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lay .ev.past{background:hsl(0 0% 24%);color:hsl(0 0% 70%);border-left-color:hsl(0 0% 45%)}}
 :root[data-theme="dark"] .lay .ev.past{background:hsl(0 0% 24%);color:hsl(0 0% 70%);border-left-color:hsl(0 0% 45%)}
@@ -136,6 +147,14 @@ $('#tC').onclick=async()=>{
   }
   view='cal';render()};$('#tI').onclick=()=>{view='inv';render()};
 
+const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+function fd(k){const p=k.split('-');return (+p[2])+' '+MES[(+p[1])-1]}
+function fr(e){return e.start===e.end?fd(e.start):fd(e.start)+' – '+fd(e.end)}
+function nextList(){
+  const t=iso(new Date()),cm=evColors();
+  const l=events.filter(e=>e.end>=t).sort((a,b)=>a.start.localeCompare(b.start)||a.end.localeCompare(b.end)).slice(0,5);
+  return '<aside class="next"><h3>Próximos eventos</h3>'+(l.length?l.map(e=>'<button class="nx" data-nx="'+esc(e.id)+'" style="--h:'+HUES[cm[e.id]]+'"><span class="nn">'+esc(e.name)+'</span><span class="nd">'+esc(fr(e))+'</span></button>').join(''):'<p class="mu" style="margin:0">No hay eventos próximos.</p>')+'</aside>'
+}
 const HUES=[355,215,140,38,270,185,325,90];
 function evColors(){const map={},list=[...events].sort((a,b)=>a.start.localeCompare(b.start)||b.end.localeCompare(a.end)||a.id.localeCompare(b.id));
   for(const e of list){const used=new Set();for(const o of list){if(o===e)break;if(o.start<=e.end&&o.end>=e.start)used.add(map[o.id])}
@@ -162,11 +181,12 @@ function renderCal(){
     for(let i=0;i<7;i++){const d=new Date(ws);d.setDate(ws.getDate()+i);const k=iso(d);cells+='<div class="day'+(d.getMonth()!==m?' out':'')+(k===today?' today':'')+'" data-d="'+k+'"><span class="n">'+d.getDate()+'</span></div>'}
     h+='<div class="wk" style="--l:'+lanes.length+'"><div class="wd">'+cells+'</div><div class="lay">'+bars+'</div></div>';
   }
-  $('#app').innerHTML=lowBanner()+h+'</div>'+(items.length?'':'<p class="mu">Primero agrega productos en la pestaña Inventario para poder asignarlos a eventos.</p>');
+  $('#app').innerHTML='<div class="calwrap">'+nextList()+'<div class="calmain">'+h+'</div>'+(items.length?'':'<p class="mu">Primero agrega productos en la pestaña Inventario para poder asignarlos a eventos.</p>')+'</div></div>';
   $('#pv').onclick=()=>{cur.setMonth(m-1);render()};$('#nx').onclick=()=>{cur.setMonth(m+1);render()};
   $('#nw').onclick=()=>openEvent(null,iso(new Date()));
   document.querySelectorAll('.day').forEach(el=>el.onclick=()=>openEvent(null,el.dataset.d));
   document.querySelectorAll('.ev').forEach(el=>el.onclick=()=>openEvent(el.dataset.e));
+  document.querySelectorAll('.nx').forEach(el=>el.onclick=()=>openEvent(el.dataset.nx));
 }
 
 function renderInv(){
